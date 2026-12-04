@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '22'
       - name: Self-test scoring policy
-        run: node --test tests/risk-score.test.mjs
+        run: node --test tests/risk-score.test.mjs tests/risk-gate.integration.test.mjs
       - name: Check risk and independent approval
         run: node .github/scripts/risk-gate.mjs
         env:
