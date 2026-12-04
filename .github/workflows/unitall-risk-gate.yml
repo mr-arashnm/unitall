@@ -20,6 +20,8 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      - name: Self-test scoring policy
+        run: node --test tests/risk-score.test.mjs
       - name: Check risk and independent approval
         run: node .github/scripts/risk-gate.mjs
         env:
