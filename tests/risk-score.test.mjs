@@ -34,3 +34,13 @@ test('score stays within 0..100', () => {
   const r=scoreFiles(Array.from({length:100},(_,i)=>file('frontend/src/widgets/w'+i+'.tsx',100,50)));
   assert.ok(r.score>=0 && r.score<=100);
 });
+
+test('legacy Go billing source requires human', () => {
+  assert.ok(scoreFiles([file('backend/services/billing/usecase/payment.go')]).score>=76);
+});
+test('renaming sensitive code still triggers review', () => {
+  assert.ok(scoreFiles([{filename:'backend/helpers/payment-helper.go',previous_filename:'backend/services/billing/ledger.go',additions:2,deletions:2,patch:'@@'}]).score>=76);
+});
+test('modifying the review policy requires human', () => {
+  assert.ok(scoreFiles([file('docs/engineering/REVIEW-RISK-POLICY.md')]).score>=76);
+});
