@@ -1,0 +1,28 @@
+name: Unitall risk review gate
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request_review:
+    types: [submitted, dismissed]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+jobs:
+  risk-gate:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout trusted default-branch policy (never PR code)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check risk and independent approval
+        run: node .github/scripts/risk-gate.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNITALL_OWNER_LOGIN: mr-arashnm
+          UNITALL_AI_REVIEWER_LOGIN: ${{ vars.UNITALL_AI_REVIEWER_LOGIN }}
