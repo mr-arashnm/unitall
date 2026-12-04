@@ -19,8 +19,7 @@ semantic security review. The source of policy is
 3. Under repository **Settings > Rules > Rulesets** (or Branch protection), for
    `main`, require pull requests and the check named
    `Unitall risk review gate / risk-gate`, plus Java/build/test/security checks
-   when available. Prevent direct pushes and force pushes. The required check
-   must be produced by the expected GitHub Actions workflow.
+   when available. Prevent direct pushes and force pushes. The required status must be produced by the expected GitHub Actions integration (lock the expected source in branch rules).
 4. Test with a **new** low-risk docs PR and a **new** high-risk billing/security
    PR; verify check output and approval for the exact HEAD SHA. Require a
    second verification after adding new commits.
@@ -50,6 +49,7 @@ release checks must remain separately enforced.
 
 ## Current limits
 
+- This workflow publishes `unitall/risk-review` on the PR head SHA through the read-only policy runner with `statuses: write`; the status is **not active** before merging the workflow into main.
 - This workflow does not create or run a Codex/AI reviewer.
 - No GitHub ruleset, branch protection, reviewer identity or auto-merge is
   configured by adding these files. Configuration must be verified separately.
