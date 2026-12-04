@@ -50,6 +50,19 @@ const humanOk=validApproval(ownerLogin)||explicitApproval(ownerLogin,'unitall-ap
 const aiOk=Boolean(aiReviewer) && aiReviewer.toLowerCase()!==pr.user.login.toLowerCase() &&
   (validApproval(aiReviewer)||explicitApproval(aiReviewer,'unitall-ai-reviewed'));
 const permitted=result.score>75?humanOk:aiOk;
+const publishStatus=async () => {
+  const state=permitted?'success':'failure';
+  const response=await fetch(api+'/statuses/'+sha,{
+    method:'POST',
+    headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',
+      'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},
+    body:JSON.stringify({state,context:'unitall/risk-review',
+      description:('Risk '+result.score+'/100 — '+(permitted?'approved':'review required')).slice(0,140),
+      target_url:'https://github.com/'+owner+'/'+repo+'/actions/runs/'+process.env.GITHUB_RUN_ID})
+  });
+  if(!response.ok) throw new Error('Could not publish PR-head commit status: '+response.status);
+};
+await publishStatus();
 const rows=Object.entries(result.factors).map(([k,v])=>'| '+k+' | '+v+' |').join('\n');
 const summary='## Unitall risk gate — PR #'+number+'\n\n'+
   '**Score '+result.score+'/100** · '+result.route+' · head `'+sha+'`\n\n'+
