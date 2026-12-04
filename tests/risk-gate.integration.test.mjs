@@ -21,6 +21,7 @@ const runGate = ({files, comments=[], reviews=[], aiLogin=''}) => {
       "const x=JSON.parse(readFileSync(process.env.UNITALL_GATE_FIXTURE,'utf8'));",
       "globalThis.fetch=async url=>{",
       "let data;",
+      "if(url.includes('/statuses/')) return {ok:true};",
       "if(url.includes('/pulls/7/files')) data=x.files;",
       "else if(url.includes('/pulls/7/reviews')) data=x.reviews;",
       "else if(url.includes('/issues/7/comments')) data=x.comments;",
