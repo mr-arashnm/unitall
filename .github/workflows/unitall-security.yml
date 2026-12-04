@@ -1,0 +1,59 @@
+name: Unitall Security
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dependencies:
+    name: Security Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Generate resolved reactor SBOM
+        run: |
+          bash ./mvnw -B -ntp package -DskipTests org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom -DincludeTestScope=true -Dcyclonedx.skipAttach=true
+          test -s target/bom.json
+      - name: Scan SBOM (HIGH and CRITICAL block)
+        run: |
+          docker run --rm -v "$PWD/target:/scan" aquasec/trivy:0.58.2 sbom \
+            --severity HIGH,CRITICAL --exit-code 1 --format json --output /scan/trivy.json /scan/bom.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dependency-security-evidence
+          path: |
+            backend-java/target/bom.json
+            backend-java/target/trivy.json
+          if-no-files-found: warn
+          retention-days: 14
+  secrets:
+    name: Secret Detection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan reachable Git history and tracked working tree
+        run: |
+          set -euo pipefail
+          image=ghcr.io/gitleaks/gitleaks:v8.24.3
+          docker run --rm -v "$PWD:/repo:ro" "$image" git --redact=100 --exit-code 1 /repo
+          docker run --rm -v "$PWD:/repo:ro" "$image" dir --redact=100 --exit-code 1 /repo
