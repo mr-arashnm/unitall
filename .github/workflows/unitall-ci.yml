@@ -1,0 +1,151 @@
+name: Unitall Java CI
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash ./mvnw -B -ntp clean package -DskipTests
+  unit:
+    name: Unit Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash ./mvnw -B -ntp -pl unitall-core -am clean test -DfailIfNoTests=true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: unit-test-results
+          path: backend-java/unitall-core/target/surefire-reports/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+  integration:
+    name: Integration Test (H2 and Boot)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash ./mvnw -B -ntp clean verify -DfailIfNoTests=true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h2-boot-test-results
+          path: backend-java/**/target/surefire-reports/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash ./mvnw -B -ntp validate
+      - run: bash ./mvnw -B -ntp compile org.apache.maven.plugins:maven-pmd-plugin:3.28.0:check -DtargetJdk=25 -Dpmd.failOnViolation=true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pmd-results
+          path: backend-java/**/target/pmd.xml
+          if-no-files-found: warn
+          retention-days: 14
+  oracle:
+    name: Oracle Integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Start disposable Oracle database
+        shell: bash
+        run: |
+          set -euo pipefail
+          admin="A1$(openssl rand -hex 16)"
+          app="A1$(openssl rand -hex 16)"
+          echo "::add-mask::$admin"
+          echo "::add-mask::$app"
+          export ORACLE_PASSWORD="$admin" APP_USER=unitall_ci APP_USER_PASSWORD="$app"
+          docker run -d --name unitall-oracle -p 127.0.0.1:1521:1521 \
+            -e ORACLE_PASSWORD -e APP_USER -e APP_USER_PASSWORD \
+            gvenzl/oracle-free:23.26.4-slim-faststart
+          for i in $(seq 1 90); do
+            if docker exec unitall-oracle healthcheck.sh >/dev/null 2>&1; then
+              printf 'UNITALL_ORACLE_PASSWORD=%s\n' "$app" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Oracle did not become ready' >&2
+          exit 1
+      - name: Real Oracle persistence contract
+        env:
+          UNITALL_ORACLE_JDBC_URL: jdbc:oracle:thin:@//127.0.0.1:1521/FREEPDB1
+          UNITALL_ORACLE_USERNAME: unitall_ci
+          UNITALL_ORACLE_TEST_SCHEMA: 'YES'
+          UNITALL_ORACLE_APPLY_SCHEMA: 'YES'
+        run: bash ./mvnw -B -ntp -pl unitall-persistence -am -Poracle-it clean verify
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: oracle-test-results
+          path: backend-java/unitall-persistence/target/failsafe-reports/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove test database
+        if: always()
+        run: docker rm -f -v unitall-oracle || true
