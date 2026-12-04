@@ -39,9 +39,11 @@ const aiReviewer=String(process.env.UNITALL_AI_REVIEWER_LOGIN || '').trim();
 const explicitApproval=(login, keyword) => comments.some(c =>
   c.user?.login?.toLowerCase()===login.toLowerCase() &&
   String(c.body||'').trim()==='/' + keyword + ' ' + sha);
-const validApproval=login => reviews.some(r =>
-  r.user?.login?.toLowerCase()===login.toLowerCase() &&
-  r.state==='APPROVED' && r.commit_id===sha);
+const validApproval=login => {
+  const applicable=reviews.filter(r => r.user?.login?.toLowerCase()===login.toLowerCase() && r.commit_id===sha && ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state));
+  applicable.sort((a,b)=>new Date(a.submitted_at||0)-new Date(b.submitted_at||0));
+  return applicable.at(-1)?.state==='APPROVED';
+};
 // Owner may be the PR author, so GitHub cannot accept a self-approval review.
 // A SHA-bound comment from the authenticated owner is the manual alternative.
 const humanOk=validApproval(ownerLogin)||explicitApproval(ownerLogin,'unitall-approve');
